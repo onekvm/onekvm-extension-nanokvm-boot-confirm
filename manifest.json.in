@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "nanokvm-boot-confirm",
+  "i18n": {
+    "default": {
+      "name": "BOOT confirmation",
+      "description": "Confirm OneKVM sign-in by pressing the NanoKVM BOOT button."
+    },
+    "zh": {
+      "name": "BOOT 键确认",
+      "description": "按下 NanoKVM 的 BOOT 键确认登录。"
+    },
+    "zh-TW": {
+      "name": "BOOT 鍵確認",
+      "description": "按下 NanoKVM 的 BOOT 鍵確認登入。"
+    }
+  },
+  "version": "@VERSION@",
+  "api_version": 2,
+  "architecture": "@ARCH@",
+  "kind": "service",
+  "author": "OneKVM",
+  "homepage": "https://github.com/onekvm/onekvm-extension-nanokvm-boot-confirm",
+  "permissions": ["gpio"],
+  "capabilities": ["auth"],
+  "device_variants": ["pcie", "cube"],
+  "methods": [
+    {
+      "name": "confirm",
+      "command": ["bin/onekvm-boot-confirm"],
+      "timeout_seconds": 120
+    },
+    {
+      "name": "cancel",
+      "command": ["bin/onekvm-boot-confirm", "cancel"],
+      "timeout_seconds": 5
+    }
+  ],
+  "auth_provider": {
+    "method": "confirm",
+    "cancel_method": "cancel",
+    "login": "web/login.js",
+    "enroll": "web/enroll.js"
+  },
+  "settings_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "secret_fields": [],
+  "memory_budget": "1M",
+  "resource_limits": {
+    "memory_max": "8M",
+    "cpu_quota": "10%",
+    "tasks_max": 4,
+    "limit_nofile": 16
+  },
+  "healthcheck": {
+    "type": "exec",
+    "command": ["bin/onekvm-boot-confirm", "--health"],
+    "timeout_seconds": 5
+  }
+}
