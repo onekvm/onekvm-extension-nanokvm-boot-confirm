@@ -73,8 +73,8 @@ static int call_oled(const char *method, const char *arg, char *reply, size_t re
 	int r = sd_bus_open_system(&bus);
 	if (r < 0)
 		return r;
-	r = sd_bus_call_method(bus, "org.onekvm.Core1", "/org/onekvm/Core1/Oled",
-			       "org.onekvm.Core1.Oled", method, &error, &message, "s", arg);
+	r = sd_bus_call_method(bus, "org.onekvm.Screen", "/org/onekvm/Screen",
+			       "org.onekvm.Screen", method, &error, &message, "s", arg);
 	if (r >= 0 && reply && reply_len && message) {
 		const char *id = NULL;
 		if (sd_bus_message_read(message, "s", &id) >= 0 && id)
@@ -189,13 +189,13 @@ static int run_confirm(const char *json)
 	int was_down = boot_pressed();
 	for (int i = 0; i < 120000 / POLL_MS; i++) {
 		if (file_exists(cancel_path)) {
-			(void)call_oled("DismissAlert", alert_id, NULL, 0);
+			(void)call_oled("Dismiss", alert_id, NULL, 0);
 			print_result("cancelled");
 			return 0;
 		}
 		int down = boot_pressed();
 		if (down && !was_down) {
-			(void)call_oled("DismissAlert", alert_id, NULL, 0);
+			(void)call_oled("Dismiss", alert_id, NULL, 0);
 			print_result("ok");
 			return 0;
 		}
@@ -203,7 +203,7 @@ static int run_confirm(const char *json)
 		struct timespec ts = {.tv_sec = 0, .tv_nsec = POLL_MS * 1000000L};
 		nanosleep(&ts, NULL);
 	}
-	(void)call_oled("DismissAlert", alert_id, NULL, 0);
+	(void)call_oled("Dismiss", alert_id, NULL, 0);
 	print_result("timeout");
 	return 0;
 }
@@ -211,7 +211,7 @@ static int run_confirm(const char *json)
 static int run_cancel(const char *json)
 {
 	(void)json;
-	(void)call_oled("DismissAlert", "", NULL, 0);
+	(void)call_oled("Dismiss", "", NULL, 0);
 	print_result("ok");
 	return 0;
 }
