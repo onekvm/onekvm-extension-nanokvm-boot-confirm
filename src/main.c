@@ -186,7 +186,7 @@ static int run_confirm(const char *json)
 	char alert_id[32] = {0};
 	json_string(json, "cancel_path", cancel_path, sizeof(cancel_path));
 	const char *alert =
-	    "{\"title\":\"OneKVM\",\"body\":\"Press BOOT to confirm login\",\"ttl_ms\":120000}";
+	    "{\"title\":\"OneKVM\",\"body\":\"Press BOOT to confirm\",\"ttl_ms\":120000}";
 	(void)call_oled("ShowAlert", alert, alert_id, sizeof(alert_id));
 	int was_down = boot_pressed();
 	for (int i = 0; i < 120000 / POLL_MS; i++) {

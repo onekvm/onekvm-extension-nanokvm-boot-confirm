@@ -3,16 +3,16 @@
   "id": "nanokvm-boot-confirm",
   "i18n": {
     "default": {
-      "name": "BOOT confirmation",
-      "description": "Confirm OneKVM sign-in by pressing the NanoKVM BOOT button."
+      "name": "NanoKVM Cube/PCIe physical login verification",
+      "description": "Confirm Web sign-in with a physical button on NanoKVM Cube or PCIe."
     },
     "zh": {
-      "name": "BOOT 键确认",
-      "description": "按下 NanoKVM 的 BOOT 键确认登录。"
+      "name": "NanoKVM Cube/PCIe 物理交互式登录校验",
+      "description": "在 Cube 或 PCIe 机上通过物理按键确认网页登录。"
     },
     "zh-TW": {
-      "name": "BOOT 鍵確認",
-      "description": "按下 NanoKVM 的 BOOT 鍵確認登入。"
+      "name": "NanoKVM Cube/PCIe 實體互動式登入校驗",
+      "description": "在 Cube 或 PCIe 機上透過實體按鍵確認網頁登入。"
     }
   },
   "version": "@VERSION@",

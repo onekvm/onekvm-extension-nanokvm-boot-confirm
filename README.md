@@ -1,6 +1,6 @@
 # onekvm-extension-nanokvm-boot-confirm
 
-Second-factor plugin: press the NanoKVM BOOT button to confirm Web login.
+Second-factor plugin: physical interactive login verification on NanoKVM Cube/PCIe.
 
 The confirm method shows a screen alert through `org.onekvm.Screen.ShowAlert`,
 waits for BOOT (`3020000.gpio` line 30) or `cancel_path`, then calls
