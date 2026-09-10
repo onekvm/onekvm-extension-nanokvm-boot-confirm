@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <linux/gpio.h>
 #include <linux/input.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,43 +94,41 @@ static int file_exists(const char *path)
 	return path && path[0] && access(path, F_OK) == 0;
 }
 
-static int evdev_boot_pressed(void)
+static int open_boot_evdev(void)
 {
 	DIR *dir = opendir("/dev/input");
 	if (!dir)
-		return 0;
-	int pressed = 0;
+		return -1;
+	int found = -1;
 	struct dirent *entry;
 	while ((entry = readdir(dir))) {
 		char path[64];
+		char name[256];
 		if (strncmp(entry->d_name, "event", 5) != 0)
 			continue;
 		if (snprintf(path, sizeof(path), "/dev/input/%s", entry->d_name) >= (int)sizeof(path))
 			continue;
-		int fd = open(path, O_RDONLY | O_CLOEXEC);
+		int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
 		if (fd < 0)
 			continue;
-		unsigned char bits[(KEY_MAX + 7) / 8];
-		memset(bits, 0, sizeof(bits));
-		if (ioctl(fd, EVIOCGKEY(sizeof(bits)), bits) == 0) {
-			unsigned int code = KEY_DISPLAYTOGGLE;
-			if (bits[code / 8] & (1U << (code % 8)))
-				pressed = 1;
+		memset(name, 0, sizeof(name));
+		if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 &&
+		    strstr(name, "gpio-keys")) {
+			found = fd;
+			break;
 		}
 		close(fd);
-		if (pressed)
-			break;
 	}
 	closedir(dir);
-	return pressed;
+	return found;
 }
 
-static int gpiochip_boot_pressed(void)
+static int open_boot_gpio_handle(void)
 {
 	DIR *dir = opendir("/dev");
 	if (!dir)
-		return 0;
-	int pressed = 0;
+		return -1;
+	int handle = -1;
 	struct dirent *entry;
 	while ((entry = readdir(dir))) {
 		char path[64];
@@ -143,36 +142,43 @@ static int gpiochip_boot_pressed(void)
 		struct gpiochip_info info;
 		memset(&info, 0, sizeof(info));
 		if (ioctl(fd, GPIO_GET_CHIPINFO_IOCTL, &info) < 0 ||
-		    strcmp(info.label, BOOT_CHIP_LABEL) != 0) {
+		    strcmp(info.label, BOOT_CHIP_LABEL) != 0 ||
+		    BOOT_OFFSET >= info.lines) {
 			close(fd);
 			continue;
-		}
-		if (BOOT_OFFSET >= info.lines) {
-			close(fd);
-			break;
 		}
 		struct gpiohandle_request req;
 		memset(&req, 0, sizeof(req));
 		req.lineoffsets[0] = BOOT_OFFSET;
 		req.flags = GPIOHANDLE_REQUEST_INPUT | GPIOHANDLE_REQUEST_ACTIVE_LOW;
 		req.lines = 1;
-		if (ioctl(fd, GPIO_GET_LINEHANDLE_IOCTL, &req) >= 0) {
-			struct gpiohandle_data data;
-			memset(&data, 0, sizeof(data));
-			if (ioctl(req.fd, GPIOHANDLE_GET_LINE_VALUES_IOCTL, &data) == 0)
-				pressed = data.values[0] != 0;
-			close(req.fd);
-		}
+		if (ioctl(fd, GPIO_GET_LINEHANDLE_IOCTL, &req) >= 0)
+			handle = req.fd;
 		close(fd);
 		break;
 	}
 	closedir(dir);
-	return pressed;
+	return handle;
 }
 
-static int boot_pressed(void)
+static int gpio_line_down(int handle)
 {
-	return evdev_boot_pressed() || gpiochip_boot_pressed();
+	struct gpiohandle_data data;
+	memset(&data, 0, sizeof(data));
+	if (handle < 0 || ioctl(handle, GPIOHANDLE_GET_LINE_VALUES_IOCTL, &data) < 0)
+		return 0;
+	return data.values[0] != 0;
+}
+
+static int evdev_key_down(int fd)
+{
+	struct input_event event;
+	int pressed = 0;
+	while (read(fd, &event, sizeof(event)) == (ssize_t)sizeof(event)) {
+		if (event.type == EV_KEY && event.value == 1)
+			pressed = 1;
+	}
+	return pressed;
 }
 
 static void print_result(const char *result)
@@ -188,25 +194,47 @@ static int run_confirm(const char *json)
 	const char *alert =
 	    "{\"title\":\"OneKVM\",\"body\":\"Press BOOT to confirm\",\"ttl_ms\":120000}";
 	(void)call_oled("ShowAlert", alert, alert_id, sizeof(alert_id));
-	int was_down = boot_pressed();
+	int evfd = open_boot_evdev();
+	int gpiofd = evfd < 0 ? open_boot_gpio_handle() : -1;
+	if (evfd >= 0)
+		(void)evdev_key_down(evfd);
+	int was_down = gpio_line_down(gpiofd);
+	int confirmed = 0;
+	int cancelled = 0;
 	for (int i = 0; i < 120000 / POLL_MS; i++) {
 		if (file_exists(cancel_path)) {
-			(void)call_oled("Dismiss", alert_id, NULL, 0);
-			print_result("cancelled");
-			return 0;
+			cancelled = 1;
+			break;
 		}
-		int down = boot_pressed();
+		if (evfd >= 0) {
+			struct pollfd pfd = { .fd = evfd, .events = POLLIN };
+			int ready = poll(&pfd, 1, POLL_MS);
+			if (ready > 0 && (pfd.revents & POLLIN) && evdev_key_down(evfd)) {
+				confirmed = 1;
+				break;
+			}
+			continue;
+		}
+		int down = gpio_line_down(gpiofd);
 		if (down && !was_down) {
-			(void)call_oled("Dismiss", alert_id, NULL, 0);
-			print_result("ok");
-			return 0;
+			confirmed = 1;
+			break;
 		}
 		was_down = down;
 		struct timespec ts = {.tv_sec = 0, .tv_nsec = POLL_MS * 1000000L};
 		nanosleep(&ts, NULL);
 	}
+	if (evfd >= 0)
+		close(evfd);
+	if (gpiofd >= 0)
+		close(gpiofd);
 	(void)call_oled("Dismiss", alert_id, NULL, 0);
-	print_result("timeout");
+	if (cancelled)
+		print_result("cancelled");
+	else if (confirmed)
+		print_result("ok");
+	else
+		print_result("timeout");
 	return 0;
 }
 
