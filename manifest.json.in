@@ -48,7 +48,6 @@
     "properties": {}
   },
   "secret_fields": [],
-  "memory_budget": "1M",
   "resource_limits": {
     "memory_max": "8M",
     "cpu_quota": "10%",
